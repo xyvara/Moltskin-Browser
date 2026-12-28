@@ -678,8 +678,14 @@ def build_xlsx_bytes(
             'Target="xl/workbook.xml"/>'
             "</Relationships>",
         )
+        # Sheet names sit in an XML attribute: strip control characters and
+        # escape double quotes as well as <, > and &.
+        def _sheet_name_attr(name: str) -> str:
+            clean = _sanitize_xml_text(name).strip()[:31] or "Sheet"
+            return xml_escape(clean, {'"': "&quot;"})
+
         wb_sheets = "".join(
-            f'<sheet name="{xml_escape(name[:31])}" sheetId="{i}" r:id="rId{i}"/>'
+            f'<sheet name="{_sheet_name_attr(name)}" sheetId="{i}" r:id="rId{i}"/>'
             for i, (name, _) in enumerate(sheets, start=1)
         )
         zf.writestr(
