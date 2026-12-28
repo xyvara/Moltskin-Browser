@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,17 @@ from moltskin.services.core import chromium_presets, cookies as cookie_store, db
 def api(data_dir):
     with TestClient(main.app, headers={"Authorization": f"Bearer {security.get_token()}"}) as client:
         yield client
+
+
+def test_build_xlsx_bytes_sheet_name_with_quote_and_control_char():
+    # Same attribute-escaping bug as the agent data export: a quote in the
+    # sheet name must not corrupt xl/workbook.xml.
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    for name, expected in (('Sales "Q1"', 'Sales "Q1"'), ("Sales\x01Q1", "SalesQ1")):
+        xlsx_bytes = table_import.build_xlsx_bytes([(name, [["name"], ["alice"]])])
+        with zipfile.ZipFile(io.BytesIO(xlsx_bytes), "r") as zf:
+            workbook = ET.fromstring(zf.read("xl/workbook.xml"))
+        assert workbook.find(".//m:sheet", ns).get("name") == expected
 
 
 def test_template_download_xlsx_and_csv_roundtrip(api):
