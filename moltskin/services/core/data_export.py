@@ -100,7 +100,9 @@ def _strip_xml_illegal(text: str) -> str:
 def _build_xlsx(rows: list[dict[str, Any]], sheet_name: str = "Data") -> bytes:
     """Build a valid OOXML .xlsx workbook with bold header, frozen top row, and auto column widths."""
     cols = _collect_columns(rows) or ["value"]
-    safe_sheet = re.sub(r'[\[\]:*?/\\]', "_", (sheet_name or "Data").strip())[:31] or "Data"
+    safe_sheet = re.sub(
+        r'[\[\]:*?/\\]', "_", _strip_xml_illegal(sheet_name or "Data").strip()
+    )[:31] or "Data"
 
     # Estimate column widths (count wide CJK chars as 2)
     widths: list[float] = []
@@ -172,11 +174,14 @@ def _build_xlsx(rows: list[dict[str, Any]], sheet_name: str = "Data") -> bytes:
         "</styleSheet>"
     )
 
+    # Sheet name sits in an XML attribute, so a double quote in the title
+    # must be escaped too (xml_escape alone only covers <, > and &).
+    sheet_name_attr = xml_escape(safe_sheet, {'"': "&quot;"})
     workbook_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
         'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
-        f'<sheets><sheet name="{xml_escape(safe_sheet)}" sheetId="1" r:id="rId1"/></sheets>'
+        f'<sheets><sheet name="{sheet_name_attr}" sheetId="1" r:id="rId1"/></sheets>'
         "</workbook>"
     )
 
