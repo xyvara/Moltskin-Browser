@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import zipfile
+import xml.etree.ElementTree as ET
 
 import pytest
 from fastapi.testclient import TestClient
@@ -54,6 +55,19 @@ def test_export_dataset_all_formats():
 
     with pytest.raises(ValueError):
         data_export.export_dataset("pdf", rows=rows)
+
+
+def test_export_dataset_xlsx_sheet_name_with_quote_and_control_char():
+    # A double quote in the export title used to break out of the sheet
+    # name attribute in xl/workbook.xml, producing a corrupt .xlsx.
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    for title, expected in (('Sales "Q1" report', 'Sales "Q1" report'), ("Sales\x01Q1", "SalesQ1")):
+        xlsx_bytes, _mime, _fname = data_export.export_dataset(
+            "xlsx", title=title, rows=[{"title": "Video A", "likes": 1234}]
+        )
+        with zipfile.ZipFile(io.BytesIO(xlsx_bytes), "r") as zf:
+            workbook = ET.fromstring(zf.read("xl/workbook.xml"))
+        assert workbook.find(".//m:sheet", ns).get("name") == expected
 
 
 def test_agent_export_endpoint_returns_downloadable_files(api):
